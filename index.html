@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DC Management Hub - v15.0 Master Operations</title>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --dc-green: #006341; --dc-gold: #c5a35d; --bg-dark: #0a0a0a;
+            --sidebar-bg: #111111; --card-bg: #181818; --text-main: #e0e0e0; --border: #2a2a2a;
+        }
+        body, html { margin: 0; padding: 0; height: 100vh; font-family: 'Urbanist', sans-serif; background: var(--bg-dark); color: var(--text-main); overflow: hidden; }
+        .container { display: flex; height: 100vh; width: 100vw; }
+
+        /* Sidebar */
+        .sidebar { width: 260px; min-width: 260px; background: var(--sidebar-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .nav-menu { flex-grow: 1; padding: 20px 0; }
+        .nav-item { padding: 12px 25px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: 0.2s; font-size: 0.85em; color: #888; }
+        .nav-item:hover { background: #1a1a1a; color: white; }
+        .nav-item.active { background: rgba(0, 99, 65, 0.15); color: var(--dc-gold); border-left: 4px solid var(--dc-gold); font-weight: 600; }
+
+        /* Main Viewport */
+        .main-view { flex-grow: 1; position: relative; height: 100vh; overflow-y: auto; background: #050505; }
+        .section { display: none; padding: 30px; box-sizing: border-box; }
+        .section.active { display: block; }
+
+        /* Dashboard & Cards */
+        .grid-dashboard { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; margin-bottom: 20px; }
+        .card { background: var(--card-bg); border-radius: 12px; padding: 20px; border: 1px solid var(--border); position: relative; }
+        .card h3 { font-size: 0.85em; margin-top: 0; color: var(--dc-gold); text-transform: uppercase; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+        .editable-area { min-height: 100px; outline: none; font-size: 0.9em; color: #bbb; line-height: 1.6; }
+
+        /* Base de DTs Table */
+        .table-wrapper { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.75em; min-width: 1200px; }
+        th { text-align: left; color: var(--dc-gold); padding: 15px; background: #1a1a1a; border-bottom: 2px solid var(--border); }
+        td { padding: 12px; border-bottom: 1px solid #222; vertical-align: top; }
+        .editable-cell { cursor: cell; transition: 0.2s; }
+        .editable-cell:hover { background: #222; outline: 1px dashed var(--dc-gold); }
+
+        /* Formulario Añadir DT */
+        .add-dt-panel { background: #111; border: 1px solid var(--dc-green); border-radius: 12px; padding: 20px; margin-bottom: 25px; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+        .add-dt-panel input { background: #000; border: 1px solid var(--border); color: white; padding: 8px; border-radius: 4px; font-size: 0.8em; }
+        .add-dt-panel button { background: var(--dc-green); color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        /* Iframe */
+        .iframe-container { width: 100%; height: 100vh; display: none; }
+        iframe.full-app { width: 100%; height: 100%; border: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <aside class="sidebar">
+            <div style="padding: 30px 25px; border-bottom: 1px solid var(--border);">
+                <div style="font-weight: 700; color: var(--dc-gold); font-size: 1.1em; letter-spacing: 1px;">DEPORTIVO CALI</div>
+                <div style="font-size: 0.7em; color: #555;">MANAGEMENT HUB v15.0</div>
+            </div>
+            <nav class="nav-menu">
+                <div class="nav-item active" onclick="switchSection('dashboard', this)">🏠 Dashboard</div>
+                <div class="nav-item" onclick="switchSection('dts', this)">📋 Base DTs Elite</div>
+                <div class="nav-item" onclick="switchSection('scouting', this)">🔍 Scouting App</div>
+                <div class="nav-item" onclick="switchSection('analytics', this)">📊 DC Analytics</div>
+                <div class="nav-item" onclick="switchSection('cedidos', this)">🏃 Central Cedidos</div>
+            </nav>
+        </aside>
+
+        <main class="main-view">
+            <section id="section-dashboard" class="section active">
+                <h1 style="color: var(--dc-gold); margin-bottom: 25px;">Resumen Estratégico</h1>
+                
+                <div class="grid-dashboard">
+                    <div class="card">
+                        <h3>📊 Perfil de Edad Plantilla (Gestión Altas/Bajas)</h3>
+                        <div style="height: 200px;"><canvas id="ageProfileChart"></canvas></div>
+                        <div style="margin-top: 15px; font-size: 0.8em; color: #777; display: flex; justify-content: space-between;">
+                            <span>Promedio Plantilla: 27.3 años</span>
+                            <span>Total Jugadores: 31</span>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>📅 Agenda / Foco Semanal</h3>
+                        <div class="editable-area" contenteditable="true" id="foco-storage">
+                            • Revisión de perfiles DT: Filtro por modelo posicional.<br>
+                            • Análisis de rendimiento cedidos (Jornada actual).<br>
+                            • Actualización de base xG para Secretaría Técnica.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid-dashboard" style="grid-template-columns: 0.8fr 1.2fr;">
+                    <div class="card" style="border-top: 4px solid #ff5555;">
+                        <h3 style="color: #ff5555;">🚨 Prioridades Alta</h3>
+                        <div class="editable-area" contenteditable="true" id="prioridad-storage">
+                            1. Definición terna final de entrenadores.<br>
+                            2. Negociación agencia RELC Sports (Andrade).<br>
+                            3. Perfilado de Extremo Derecho U23.
+                        </div>
+                    </div>
+                    <div class="card" style="padding:0; overflow:hidden;">
+                        <iframe src="https://www.fotmob.com/es/teams/6387/fixtures/deportivo-cali" style="width: 100%; height: 350px; border:none;"></iframe>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-dts" class="section">
+                <h2 style="color: var(--dc-gold);">Registro y Gestión de Entrenadores</h2>
+                
+                <div class="add-dt-panel">
+                    <input type="text" id="new-n" placeholder="Nombre">
+                    <input type="text" id="new-s" placeholder="Sistema">
+                    <input type="text" id="new-p" placeholder="País">
+                    <input type="text" id="new-u" placeholder="Último Equipo">
+                    <input type="text" id="new-e" placeholder="Estado">
+                    <input type="text" id="new-r" placeholder="Rendimiento %">
+                    <input type="text" id="new-m" style="grid-column: span 2;" placeholder="Modelo de Juego">
+                    <button onclick="createNewDT()">+ Añadir DT</button>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nombre</th><th>Sistema</th><th>País</th><th>Último Equipo</th><th>Estado</th><th>Rendimiento</th><th>Modelo de Juego</th><th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dt-data-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div id="section-app" class="iframe-container">
+                <iframe id="main-iframe" class="full-app" src=""></iframe>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const initialDts = [
+            {n: "Lucas Gonzalez", s: "4-3-3", p: "Col", u: "Deportes Tolima", e: "En curso", r: "-", m: "Posesión, asociativo, salida limpia"},
+            {n: "Mariano Soso", s: "4-2-3-1", p: "Arg", u: "Defensa y Justicia", e: "En curso", r: "-", m: "Presión alta, ataque posicional, verticalidad"},
+            {n: "Albert Riera", s: "4-3-3", p: "Esp", u: "E Franfurt", e: "En curso", r: "77,78%", m: "Fútbol ofensivo, posesión, dinámico"},
+            {n: "Flavio Robatto", s: "4-3-3", p: "Arg", u: "Bolivar", e: "En curso", r: "-", m: "Futbol posicional, ofensivo"},
+            {n: "Miguel Á. Ramírez", s: "4-3-3", p: "Esp", u: "Malmoe", e: "En curso", r: "48.77%", m: "Fútbol de posición, construcción atrás"},
+            {n: "Diego Martinez", s: "4-3-3", p: "Arg", u: "Huracan", e: "En curso", r: "58,7 %", m: "Equipos fluidos, intercambios"},
+            {n: "Marcelo Méndez", s: "4-3-3", p: "Uru", u: "City Torque", e: "En curso", r: "52.17%", m: "Juego directo, agresivo, presión"},
+            {n: "Julio Vaccari", s: "4-3-3", p: "Arg", u: "Independiente", e: "Libre", r: "51.4%", m: "Ofensivo, verticalidad"},
+            {n: "Fernando Gago", s: "4-3-3", p: "Arg", u: "Necaxa", e: "Libre", r: "33,3 %", m: "Dominante, salida elaborada"},
+            {n: "Xavier García Pimienta", s: "4-3-3", p: "Esp", u: "Sevilla", e: "Libre", r: "41,2 %", m: "Modelo Barça, superioridades interiores"},
+            {n: "Javier Gandolfi", s: "4-3-3", p: "Arg", u: "Atletico Nacional", e: "Libre", r: "54,9 %", m: "Protagonista, presión alta"},
+            {n: "Omar de Felippe", s: "4-2-3-1", p: "Arg", u: "Central Cordoba", e: "Libre", r: "45.65 %", m: "Defensiva sólida, pragmático"},
+            {n: "Alejandro Restrepo", s: "5-3-2", p: "Col", u: "DIM", e: "En curso", r: "44.83%", m: "Transiciones rápidas, orden"},
+            {n: "Joaquín Papa", s: "4-3-3", p: "Uru", u: "IDV", e: "En curso", r: "71.1%", m: "Ataque posicional, creación ventaja"}
+        ];
+
+        let masterDts = JSON.parse(localStorage.getItem('masterDts')) || initialDts;
+
+        function renderDTs() {
+            const body = document.getElementById('dt-data-body');
+            body.innerHTML = masterDts.map((dt, i) => `
+                <tr>
+                    <td style="font-weight:700;">${dt.n}</td>
+                    <td>${dt.s}</td>
+                    <td>${dt.p}</td>
+                    <td class="editable-cell" contenteditable="true" onblur="updateDT(${i},'u',this.innerText)">${dt.u}</td>
+                    <td class="editable-cell" contenteditable="true" onblur="updateDT(${i},'e',this.innerText)">${dt.e}</td>
+                    <td class="editable-cell" contenteditable="true" onblur="updateDT(${i},'r',this.innerText)">${dt.r}</td>
+                    <td class="editable-cell" contenteditable="true" onblur="updateDT(${i},'m',this.innerText)" style="color:#888;">${dt.m}</td>
+                    <td><button onclick="deleteDT(${i})" style="background:#444; color:white; border:none; border-radius:3px; cursor:pointer;">×</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function createNewDT() {
+            const newDT = {
+                n: document.getElementById('new-n').value || "Nuevo DT",
+                s: document.getElementById('new-s').value,
+                p: document.getElementById('new-p').value,
+                u: document.getElementById('new-u').value,
+                e: document.getElementById('new-e').value,
+                r: document.getElementById('new-r').value,
+                m: document.getElementById('new-m').value
+            };
+            masterDts.unshift(newDT);
+            saveAndRefresh();
+        }
+
+        function updateDT(i, k, v) { masterDts[i][k] = v; saveAndRefresh(); }
+        function deleteDT(i) { if(confirm("¿Eliminar DT?")) { masterDts.splice(i,1); saveAndRefresh(); } }
+        function saveAndRefresh() { localStorage.setItem('masterDts', JSON.stringify(masterDts)); renderDTs(); }
+
+        function switchSection(section, el) {
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+            el.classList.add('active');
+            document.getElementById('section-dashboard').classList.toggle('active', section === 'dashboard');
+            document.getElementById('section-dts').classList.toggle('active', section === 'dts');
+            
+            const appContainer = document.getElementById('section-app');
+            if(['scouting', 'analytics', 'cedidos'].includes(section)) {
+                appContainer.style.display = 'block';
+                const urls = {
+                    'scouting': 'https://julpacha71-ctrl.github.io/scouting-Dcali-app/',
+                    'analytics': 'https://julpacha71-ctrl.github.io/Gestion-Deportivo-cali/',
+                    'cedidos': 'https://julpacha71-ctrl.github.io/Deportivo_Cali_Cedidos/'
+                };
+                document.getElementById('main-iframe').src = urls[section];
+            } else {
+                appContainer.style.display = 'none';
+            }
+        }
+
+        function initAgeChart() {
+            const ctx = document.getElementById('ageProfileChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['U23 (38.7%)', '24 Trans.', '25-29 Mad.', '30+ Exp.'],
+                    datasets: [{ data: [12, 1, 8, 10], backgroundColor: ['#006341', '#c5a35d', '#333', '#1a1a1a'], borderWidth: 0 }]
+                },
+                options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { grid: { display: false }, ticks: { color: '#eee' } } } }
+            });
+        }
+
+        window.onload = () => {
+            renderDTs();
+            initAgeChart();
+            ['foco-storage', 'prioridad-storage'].forEach(key => {
+                const val = localStorage.getItem(key);
+                if(val) document.getElementById(key).innerHTML = val;
+                document.getElementById(key).addEventListener('input', () => localStorage.setItem(key, document.getElementById(key).innerHTML));
+            });
+        };
+    </script>
+</body>
+</html>
